@@ -142,10 +142,16 @@ export default function AdminSeccionesPage() {
       .order("orden", { ascending: true });
 
     const dbSecs = secs && secs.length > 0 ? secs : seccionesFallback;
-    const finalSecs = seccionesFallback.map((fallbackSec) => {
-      const found = dbSecs.find((ds: any) => (ds.slug === fallbackSec.slug || ds.nombre === fallbackSec.nombre) && ds.nombre?.toLowerCase() !== "accesorios");
-      return found || fallbackSec;
-    }).filter((s) => s.nombre?.toLowerCase() !== "accesorios");
+    const finalSecs = seccionesFallback
+      .map((fallbackSec) => {
+        const found = dbSecs.find(
+          (ds: any) =>
+            (ds.slug === fallbackSec.slug || ds.nombre === fallbackSec.nombre) &&
+            ds.nombre?.toLowerCase() !== "accesorios"
+        );
+        return found || fallbackSec;
+      })
+      .filter((s) => s.nombre?.toLowerCase() !== "accesorios");
 
     setSecciones(finalSecs);
     if (finalSecs.length > 0 && !activeSeccion) {
@@ -223,6 +229,62 @@ export default function AdminSeccionesPage() {
     }));
   };
 
+  const comprimirImagen = (
+    file: File,
+    maxAncho = 1400,
+    calidad = 0.85
+  ): Promise<Blob | File> => {
+    return new Promise((resolve) => {
+      if (file.type === "image/gif" || file.size < 250 * 1024) {
+        resolve(file);
+        return;
+      }
+
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+
+        let { width, height } = img;
+        if (width > maxAncho) {
+          height = Math.round((height * maxAncho) / width);
+          width = maxAncho;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+            } else {
+              resolve(blob);
+            }
+          },
+          "image/jpeg",
+          calidad
+        );
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+
+      img.src = url;
+    });
+  };
+
   const uploadImage = async (
     e: React.ChangeEvent<HTMLInputElement>,
     onDone: (url: string) => void
@@ -233,24 +295,46 @@ export default function AdminSeccionesPage() {
     setUploading(true);
     setMessage("");
 
-    const ext = file.name.split(".").pop();
-    const fileName = `secciones/${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2)}.${ext}`;
+    try {
+      const archivoOptimizado = await comprimirImagen(file);
 
-    const { error } = await supabase.storage
-      .from("productos")
-      .upload(fileName, file, { cacheControl: "3600", upsert: false });
+      const formData = new FormData();
+      formData.append("file", archivoOptimizado, file.name);
+      formData.append("upload_preset", "natt_store_unsigned");
+      formData.append("folder", "natt-store");
 
-    if (error) {
-      setMessage("Error: " + error.message);
+      const res = await fetch(
+        "https://api.cloudinary.com/v1_1/ng5fgcjv/image/upload",
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok || !data.secure_url) {
+        setMessage(
+          "Error al subir a Cloudinary: " +
+            (data.error?.message || "Intenta de nuevo")
+        );
+        setUploading(false);
+        return;
+      }
+
+      const urlOptimizada = data.secure_url.replace(
+        "/image/upload/",
+        "/image/upload/f_auto,q_auto:best/"
+      );
+
+      onDone(urlOptimizada);
+    } catch (err: any) {
+      setMessage(
+        "Error al subir la imagen: " + (err?.message || "Error inesperado")
+      );
+    } finally {
       setUploading(false);
-      return;
     }
-
-    const { data } = supabase.storage.from("productos").getPublicUrl(fileName);
-    onDone(data.publicUrl);
-    setUploading(false);
   };
 
   const handleSavePagina = async () => {
@@ -281,7 +365,9 @@ export default function AdminSeccionesPage() {
         setMessage("Error: " + error.message);
         return;
       }
-      setMessage(`Hero de ${activeSeccion} creado y guardado en Supabase correctamente.`);
+      setMessage(
+        `Hero de ${activeSeccion} creado y guardado en Supabase correctamente.`
+      );
       await load();
       setTimeout(() => setMessage(""), 3000);
       return;
@@ -307,7 +393,9 @@ export default function AdminSeccionesPage() {
       return;
     }
 
-    setMessage(`Hero de ${activeSeccion} guardado correctamente en Supabase.`);
+    setMessage(
+      `Hero de ${activeSeccion} guardado correctamente en Supabase.`
+    );
     setTimeout(() => setMessage(""), 3000);
   };
 
@@ -949,7 +1037,9 @@ export default function AdminSeccionesPage() {
           }}
         >
           <h2 className="text-lg font-black text-[#24191f]">
-            {isCreatingTarjeta ? "Nueva tarjeta" : `Editar ${editingTarjeta.nombre}`}
+            {isCreatingTarjeta
+              ? "Nueva tarjeta"
+              : `Editar ${editingTarjeta.nombre}`}
           </h2>
           <p className="mt-1 text-xs text-[#67545d]">
             Esta tarjeta aparece en <b>/tienda</b> y en el <b>Home</b>.
@@ -1092,7 +1182,11 @@ export default function AdminSeccionesPage() {
               disabled={saving}
               className="rounded-full bg-[#ff1493] px-7 py-3 text-sm font-black text-white disabled:opacity-60"
             >
-              {saving ? "Guardando..." : isCreatingTarjeta ? "Crear tarjeta" : "Guardar"}
+              {saving
+                ? "Guardando..."
+                : isCreatingTarjeta
+                ? "Crear tarjeta"
+                : "Guardar"}
             </button>
           </div>
         </Modal>

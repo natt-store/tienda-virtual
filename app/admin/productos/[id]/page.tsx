@@ -136,6 +136,58 @@ export default function EditarProductoPage() {
     });
   };
 
+  const comprimirImagen = (file: File, maxAncho = 1400, calidad = 0.85): Promise<Blob | File> => {
+    return new Promise((resolve) => {
+      if (file.type === "image/gif" || file.size < 250 * 1024) {
+        resolve(file);
+        return;
+      }
+
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+
+        let { width, height } = img;
+        if (width > maxAncho) {
+          height = Math.round((height * maxAncho) / width);
+          width = maxAncho;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+            } else {
+              resolve(blob);
+            }
+          },
+          "image/jpeg",
+          calidad
+        );
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+
+      img.src = url;
+    });
+  };
+
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -143,24 +195,38 @@ export default function EditarProductoPage() {
     setUploading(true);
     setError("");
 
-    const ext = file.name.split(".").pop();
-    const fileName = `${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2)}.${ext}`;
+    try {
+      const archivoOptimizado = await comprimirImagen(file);
 
-    const { error: uploadError } = await supabase.storage
-      .from("productos")
-      .upload(fileName, file, { cacheControl: "3600", upsert: false });
+      const formData = new FormData();
+      formData.append("file", archivoOptimizado, file.name);
+      formData.append("upload_preset", "natt_store_unsigned");
+      formData.append("folder", "natt-store");
 
-    if (uploadError) {
-      setError("Error al subir la imagen: " + uploadError.message);
+      const res = await fetch("https://api.cloudinary.com/v1_1/ng5fgcjv/image/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.secure_url) {
+        setError("Error al subir a Cloudinary: " + (data.error?.message || "Intenta de nuevo"));
+        setUploading(false);
+        return;
+      }
+
+      const urlOptimizada = data.secure_url.replace(
+        "/image/upload/",
+        "/image/upload/f_auto,q_auto:best/"
+      );
+
+      setForm((f) => ({ ...f, image: urlOptimizada }));
+    } catch (err: any) {
+      setError("Error al subir la imagen: " + (err?.message || "Error inesperado"));
+    } finally {
       setUploading(false);
-      return;
     }
-
-    const { data } = supabase.storage.from("productos").getPublicUrl(fileName);
-    setForm((f) => ({ ...f, image: data.publicUrl }));
-    setUploading(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

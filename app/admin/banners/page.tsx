@@ -89,30 +89,106 @@ export default function AdminBannersPage() {
     load();
   }, []);
 
+  const comprimirImagen = (
+    file: File,
+    maxAncho = 1600,
+    calidad = 0.85
+  ): Promise<Blob | File> => {
+    return new Promise((resolve) => {
+      if (file.type === "image/gif" || file.size < 250 * 1024) {
+        resolve(file);
+        return;
+      }
+
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+
+        let { width, height } = img;
+        if (width > maxAncho) {
+          height = Math.round((height * maxAncho) / width);
+          width = maxAncho;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+            } else {
+              resolve(blob);
+            }
+          },
+          "image/jpeg",
+          calidad
+        );
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+
+      img.src = url;
+    });
+  };
+
   const uploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !editing) return;
 
     setUploading(true);
 
-    const ext = file.name.split(".").pop();
-    const fileName = `banners/${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2)}.${ext}`;
+    try {
+      const archivoOptimizado = await comprimirImagen(file);
 
-    const { error } = await supabase.storage
-      .from("productos")
-      .upload(fileName, file, { cacheControl: "3600", upsert: false });
+      const formData = new FormData();
+      formData.append("file", archivoOptimizado, file.name);
+      formData.append("upload_preset", "natt_store_unsigned");
+      formData.append("folder", "natt-store");
 
-    if (error) {
-      alert("Error al subir: " + error.message);
+      const res = await fetch(
+        "https://api.cloudinary.com/v1_1/ng5fgcjv/image/upload",
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok || !data.secure_url) {
+        alert(
+          "Error al subir a Cloudinary: " +
+            (data.error?.message || "Intenta de nuevo")
+        );
+        setUploading(false);
+        return;
+      }
+
+      const urlOptimizada = data.secure_url.replace(
+        "/image/upload/",
+        "/image/upload/f_auto,q_auto:best/"
+      );
+
+      setEditing((prev) => (prev ? { ...prev, imagen: urlOptimizada } : prev));
+    } catch (err: any) {
+      alert("Error al subir: " + (err?.message || "Error inesperado"));
+    } finally {
       setUploading(false);
-      return;
     }
-
-    const { data } = supabase.storage.from("productos").getPublicUrl(fileName);
-    setEditing((prev) => (prev ? { ...prev, imagen: data.publicUrl } : prev));
-    setUploading(false);
   };
 
   const handleSave = async () => {
@@ -432,7 +508,11 @@ export default function AdminBannersPage() {
               disabled={saving || uploading}
               className="rounded-full bg-[#ff1493] px-7 py-3 text-sm font-black text-white shadow-[0_10px_25px_rgba(255,20,147,0.3)] transition hover:-translate-y-0.5 hover:bg-[#ff2fa4] disabled:opacity-60"
             >
-              {saving ? "Guardando..." : creating ? "Crear banner" : "Guardar cambios"}
+              {saving
+                ? "Guardando..."
+                : creating
+                ? "Crear banner"
+                : "Guardar cambios"}
             </button>
           </div>
         </div>
