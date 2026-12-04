@@ -34,61 +34,123 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const CART_STORAGE_KEY = "natt-store-carrito";
 
+function optimizeCloudinaryUrl(url?: string | null): string {
+  if (!url || typeof url !== "string") {
+    return "/placeholder.png";
+  }
+
+  const cleanUrl = url.trim();
+  if (!cleanUrl) return "/placeholder.png";
+
+  if (
+    cleanUrl.includes("res.cloudinary.com") &&
+    cleanUrl.includes("/image/upload/") &&
+    !cleanUrl.includes("f_auto,q_auto:best")
+  ) {
+    return cleanUrl.replace(
+      "/image/upload/",
+      "/image/upload/f_auto,q_auto:best/"
+    );
+  }
+
+  return cleanUrl;
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartProduct[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
-  
+
   // Estado para la notificación flotante (Toast)
   const [toastProduct, setToastProduct] = useState<CartProduct | null>(null);
 
   // Cargar el carrito del localStorage y validarlo contra Supabase
   useEffect(() => {
+    let isMounted = true;
+
     async function loadAndValidateCart() {
       try {
         const savedCart = window.localStorage.getItem(CART_STORAGE_KEY);
 
-        if (savedCart) {
-          const parsedCart = JSON.parse(savedCart);
+        if (!savedCart) {
+          if (isMounted) setItems([]);
+          return;
+        }
 
-          if (Array.isArray(parsedCart) && parsedCart.length > 0) {
-            const ids = parsedCart.map((p: CartProduct) => p.id);
+        const parsedCart = JSON.parse(savedCart);
 
-            const { data, error } = await supabase
-              .from("productos")
-              .select("id, name, category, price, image, active, stock")
-              .in("id", ids)
-              .eq("active", true);
+        if (!Array.isArray(parsedCart) || parsedCart.length === 0) {
+          if (isMounted) setItems([]);
+          return;
+        }
 
-            if (!error && data) {
-              const activeProductsMap = new Map(data.map((p: any) => [p.id, p]));
+        const normalizedSaved: CartProduct[] = parsedCart.map((p: CartProduct) => ({
+          ...p,
+          id: Number(p.id),
+          price: Number(p.price) || 0,
+          quantity: Math.max(1, Number(p.quantity) || 1),
+          image: optimizeCloudinaryUrl(p.image),
+        }));
 
-              const validItems: CartProduct[] = parsedCart
-                .filter((item: CartProduct) => activeProductsMap.has(item.id))
-                .map((item: CartProduct) => {
-                  const freshData: any = activeProductsMap.get(item.id);
-                  return {
-                    ...item,
-                    name: freshData.name || item.name,
-                    price: freshData.price ?? item.price,
-                    image: freshData.image || item.image,
-                    category: freshData.category || item.category,
-                  };
-                });
+        const ids = normalizedSaved
+          .map((p) => p.id)
+          .filter((id) => !Number.isNaN(id));
 
-              setItems(validItems);
-            } else {
-              setItems([]);
-            }
-          }
+        if (ids.length === 0) {
+          if (isMounted) setItems([]);
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from("productos")
+          .select("id, name, category, price, image, active, stock")
+          .in("id", ids)
+          .eq("active", true);
+
+        if (error || !data) {
+          if (isMounted) setItems(normalizedSaved);
+          return;
+        }
+
+        const activeProductsMap = new Map(
+          data.map((p: { id: number | string }) => [Number(p.id), p])
+        );
+
+        const validItems: CartProduct[] = normalizedSaved
+          .filter((item) => activeProductsMap.has(Number(item.id)))
+          .map((item) => {
+            const freshData = activeProductsMap.get(Number(item.id)) as {
+              name?: string;
+              price?: number | string;
+              image?: string;
+              category?: string;
+            };
+            return {
+              ...item,
+              name: freshData.name || item.name,
+              price:
+                freshData.price !== undefined && freshData.price !== null
+                  ? Number(freshData.price) || item.price
+                  : item.price,
+              image: optimizeCloudinaryUrl(freshData.image || item.image),
+              category: freshData.category || item.category,
+            };
+          });
+
+        if (isMounted) {
+          setItems(validItems);
         }
       } catch {
-        setItems([]);
+        if (isMounted) setItems([]);
       } finally {
-        setIsLoaded(true);
+        if (isMounted) setIsLoaded(true);
       }
     }
 
     loadAndValidateCart();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -105,37 +167,48 @@ export function CartProvider({ children }: { children: ReactNode }) {
     product: Omit<CartProduct, "quantity">,
     quantity = 1
   ) => {
+    const safeQuantity = Math.max(1, quantity);
+    const optimizedImage = optimizeCloudinaryUrl(product.image);
+    const normalizedProduct: Omit<CartProduct, "quantity"> = {
+      ...product,
+      id: Number(product.id),
+      price: Number(product.price) || 0,
+      image: optimizedImage,
+    };
+
     setItems((currentItems) => {
       const existingProduct = currentItems.find(
-        (item) => item.id === product.id
+        (item) => Number(item.id) === normalizedProduct.id
       );
 
-      let updatedItems;
       if (existingProduct) {
-        updatedItems = currentItems.map((item) =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + quantity }
+        return currentItems.map((item) =>
+          Number(item.id) === normalizedProduct.id
+            ? { ...item, quantity: item.quantity + safeQuantity }
             : item
         );
-      } else {
-        updatedItems = [...currentItems, { ...product, quantity }];
       }
 
-      return updatedItems;
+      return [...currentItems, { ...normalizedProduct, quantity: safeQuantity }];
     });
 
-    // Disparamos la notificación bonita con el producto añadido
-    setToastProduct({ ...product, quantity });
+    const toastItem: CartProduct = {
+      ...normalizedProduct,
+      quantity: safeQuantity,
+    };
 
-    // Ocultar el toast automáticamente a los 5 segundos
+    setToastProduct(toastItem);
+
     setTimeout(() => {
-      setToastProduct((current) => (current?.id === product.id ? null : current));
+      setToastProduct((current) =>
+        current?.id === toastItem.id ? null : current
+      );
     }, 5000);
   };
 
   const removeFromCart = (productId: number) => {
     setItems((currentItems) =>
-      currentItems.filter((item) => item.id !== productId)
+      currentItems.filter((item) => Number(item.id) !== Number(productId))
     );
   };
 
@@ -147,7 +220,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     setItems((currentItems) =>
       currentItems.map((item) =>
-        item.id === productId ? { ...item, quantity } : item
+        Number(item.id) === Number(productId) ? { ...item, quantity } : item
       )
     );
   };
@@ -208,19 +281,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
             <div className="flex items-start gap-3">
               {/* Miniatura del producto */}
               <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[#24191f]/10 bg-[#efe4da]">
-                {toastProduct.image ? (
-                  <img
-                    src={toastProduct.image}
-                    alt={toastProduct.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : null}
+                <img
+                  src={optimizeCloudinaryUrl(toastProduct.image)}
+                  alt={toastProduct.name}
+                  onError={(e) => {
+                    e.currentTarget.src = "/placeholder.png";
+                  }}
+                  className="h-full w-full object-cover"
+                />
               </div>
 
               {/* Información */}
               <div className="flex-1 min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#ff1493]">
-                  ¡Agregado al carrito! ✨
+                  ¡Agregado al carrito!
                 </p>
                 <h4 className="text-xs font-black text-[#24191f] truncate mt-0.5">
                   {toastProduct.name}
@@ -250,7 +324,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
               >
                 Seguir comprando
               </button>
-              
+
               <Link
                 href="/carrito"
                 onClick={() => setToastProduct(null)}

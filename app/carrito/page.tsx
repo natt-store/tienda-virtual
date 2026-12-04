@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { useEffect, useState } from "react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -21,6 +20,28 @@ function formatPrice(price: number) {
     currency: "COP",
     maximumFractionDigits: 0,
   }).format(price);
+}
+
+function optimizeCloudinaryUrl(url?: string | null): string {
+  if (!url || typeof url !== "string") {
+    return "/placeholder.png";
+  }
+
+  const cleanUrl = url.trim();
+  if (!cleanUrl) return "/placeholder.png";
+
+  if (
+    cleanUrl.includes("res.cloudinary.com") &&
+    cleanUrl.includes("/image/upload/") &&
+    !cleanUrl.includes("f_auto,q_auto:best")
+  ) {
+    return cleanUrl.replace(
+      "/image/upload/",
+      "/image/upload/f_auto,q_auto:best/"
+    );
+  }
+
+  return cleanUrl;
 }
 
 // Icono de bolsa corporativo y visible
@@ -115,11 +136,11 @@ export default function CarritoPage() {
 
         <div className="relative mx-auto max-w-7xl">
           <div className="relative overflow-hidden rounded-[36px] border border-white/80 bg-[#f7eee7] px-8 py-10 shadow-[0_20px_55px_rgba(105,55,65,0.12)] sm:px-10 lg:px-16 lg:py-12">
-            
+
             {/* LÍNEAS GEOMÉTRICAS DIAGONALES DE NATT STORE */}
             <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-[520px] rotate-[12deg] rounded-[50%] border-[2.5px] border-[#ff1493]/25" />
             <div className="pointer-events-none absolute -right-20 -top-12 h-72 w-[540px] rotate-[12deg] rounded-[50%] border-[2.5px] border-[#00d9d9]/30" />
-            
+
             {/* LÍNEA SUPERIOR DEGRADADA */}
             <div className="absolute inset-x-0 top-0 h-[3.5px]" style={{ background: "linear-gradient(90deg, #ff1493, #a83cff, #00d9d9)" }} />
 
@@ -180,7 +201,7 @@ export default function CarritoPage() {
             </div>
           ) : (
             <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-              
+
               {/* LISTA DE PRODUCTOS */}
               <div className="overflow-hidden rounded-[32px] border border-white/80 bg-[#f7eee7] shadow-[0_15px_40px_rgba(70,40,50,0.08)] backdrop-blur-md">
                 <div className="flex items-center justify-between border-b border-[#24191f]/10 px-6 py-5 sm:px-8">
@@ -203,89 +224,94 @@ export default function CarritoPage() {
                 </div>
 
                 <div className="divide-y divide-[#24191f]/10">
-                  {items.map((item) => (
-                    <article
-                      key={item.id}
-                      className="group flex gap-5 p-5 sm:p-6 transition hover:bg-white/50"
-                    >
-                      {/* IMAGEN NÍTIDA Y PROPORCIONADA */}
-                      <Link
-                        href={`/tienda/producto/${item.id}`}
-                        className="relative h-28 w-28 sm:h-32 sm:w-32 shrink-0 overflow-hidden rounded-[24px] border border-white bg-[#efe4da] shadow-sm"
+                  {items.map((item) => {
+                    const imageUrl = optimizeCloudinaryUrl(item.image);
+
+                    return (
+                      <article
+                        key={item.id}
+                        className="group flex gap-5 p-5 sm:p-6 transition hover:bg-white/50"
                       >
-                        <Image
-                          src={item.image}
-                          alt={item.name}
-                          fill
-                          sizes="128px"
-                          className="object-cover transition duration-500 group-hover:scale-105"
-                        />
-                      </Link>
+                        {/* IMAGEN NÍTIDA Y PROPORCIONADA */}
+                        <Link
+                          href={`/tienda/producto/${item.id}`}
+                          className="relative h-28 w-28 sm:h-32 sm:w-32 shrink-0 overflow-hidden rounded-[24px] border border-white bg-[#efe4da] shadow-sm"
+                        >
+                          <img
+                            src={imageUrl}
+                            alt={item.name}
+                            onError={(e) => {
+                              e.currentTarget.src = "/placeholder.png";
+                            }}
+                            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                          />
+                        </Link>
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#ff1493]">
-                              {item.category}
-                            </p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#ff1493]">
+                                {item.category}
+                              </p>
 
-                            <Link
-                              href={`/tienda/producto/${item.id}`}
-                              className="mt-1 block text-base font-black leading-snug text-[#24191f] transition hover:text-[#ff1493]"
-                            >
-                              {item.name}
-                            </Link>
+                              <Link
+                                href={`/tienda/producto/${item.id}`}
+                                className="mt-1 block text-base font-black leading-snug text-[#24191f] transition hover:text-[#ff1493]"
+                              >
+                                {item.name}
+                              </Link>
 
-                            <p className="mt-1 text-xs font-bold text-[#67545d]">
-                              {formatPrice(item.price)} unidad
-                            </p>
-                          </div>
+                              <p className="mt-1 text-xs font-bold text-[#67545d]">
+                                {formatPrice(item.price)} unidad
+                              </p>
+                            </div>
 
-                          {/* BOTÓN ELIMINAR CON ÍCONO DE PAPELERA VISIBLE */}
-                          <button
-                            type="button"
-                            onClick={() => removeFromCart(item.id)}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#67545d] shadow-sm transition hover:bg-[#ff1493] hover:text-white"
-                            aria-label={`Eliminar ${item.name}`}
-                          >
-                            <IconTrashClean />
-                          </button>
-                        </div>
-
-                        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                          <div className="flex items-center overflow-hidden rounded-full border border-[#24191f]/10 bg-white shadow-sm">
+                            {/* BOTÓN ELIMINAR CON ÍCONO DE PAPELERA VISIBLE */}
                             <button
                               type="button"
-                              onClick={() =>
-                                updateQuantity(item.id, item.quantity - 1)
-                              }
-                              className="flex h-9 w-9 items-center justify-center font-black text-[#24191f] transition hover:bg-[#ff1493]/10 hover:text-[#ff1493]"
+                              onClick={() => removeFromCart(item.id)}
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#67545d] shadow-sm transition hover:bg-[#ff1493] hover:text-white"
+                              aria-label={`Eliminar ${item.name}`}
                             >
-                              −
-                            </button>
-
-                            <span className="w-8 text-center text-xs font-black text-[#24191f]">
-                              {item.quantity}
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateQuantity(item.id, item.quantity + 1)
-                              }
-                              className="flex h-9 w-9 items-center justify-center font-black text-[#24191f] transition hover:bg-[#00d9d9]/10 hover:text-[#008f91]"
-                            >
-                              +
+                              <IconTrashClean />
                             </button>
                           </div>
 
-                          <p className="text-base font-black text-[#24191f] sm:text-lg">
-                            {formatPrice(item.price * item.quantity)}
-                          </p>
+                          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center overflow-hidden rounded-full border border-[#24191f]/10 bg-white shadow-sm">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateQuantity(item.id, item.quantity - 1)
+                                }
+                                className="flex h-9 w-9 items-center justify-center font-black text-[#24191f] transition hover:bg-[#ff1493]/10 hover:text-[#ff1493]"
+                              >
+                                −
+                              </button>
+
+                              <span className="w-8 text-center text-xs font-black text-[#24191f]">
+                                {item.quantity}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateQuantity(item.id, item.quantity + 1)
+                                }
+                                className="flex h-9 w-9 items-center justify-center font-black text-[#24191f] transition hover:bg-[#00d9d9]/10 hover:text-[#008f91]"
+                              >
+                                +
+                              </button>
+                            </div>
+
+                            <p className="text-base font-black text-[#24191f] sm:text-lg">
+                              {formatPrice(item.price * item.quantity)}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    </article>
-                  ))}
+                      </article>
+                    );
+                  })}
                 </div>
               </div>
 

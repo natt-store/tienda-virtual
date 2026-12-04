@@ -1,15 +1,38 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 type ProductCardProps = {
   name: string;
   category: string;
   price: number;
   image: string;
-  badge?: string;
+  badge?: string | null;
   href?: string;
 };
+
+function optimizeCloudinaryUrl(url?: string | null): string {
+  if (!url || typeof url !== "string") {
+    return "/placeholder.png";
+  }
+
+  const cleanUrl = url.trim();
+  if (!cleanUrl) return "/placeholder.png";
+
+  if (
+    cleanUrl.includes("res.cloudinary.com") &&
+    cleanUrl.includes("/image/upload/") &&
+    !cleanUrl.includes("f_auto,q_auto:best")
+  ) {
+    return cleanUrl.replace(
+      "/image/upload/",
+      "/image/upload/f_auto,q_auto:best/"
+    );
+  }
+
+  return cleanUrl;
+}
 
 function HeartIcon({ filled }: { filled: boolean }) {
   return (
@@ -63,9 +86,11 @@ export default function ProductCard({
   price,
   image,
   badge,
-  href = "#",
+  href = "/tienda",
 }: ProductCardProps) {
   const [favorite, setFavorite] = useState(false);
+
+  const imageUrl = optimizeCloudinaryUrl(image);
 
   const formattedPrice = new Intl.NumberFormat("es-CO", {
     style: "currency",
@@ -77,12 +102,15 @@ export default function ProductCard({
     <article className="group relative">
       <div className="relative overflow-hidden rounded-[28px] bg-white transition-all duration-500 hover:-translate-y-1 hover:shadow-xl">
         {/* Toda la tarjeta lleva al producto */}
-        <a href={href} className="block">
+        <Link href={href} className="block">
           {/* Imagen */}
           <div className="relative aspect-[4/5] overflow-hidden bg-[var(--natt-cream)]">
             <img
-              src={image}
+              src={imageUrl}
               alt={name}
+              onError={(e) => {
+                e.currentTarget.src = "/placeholder.png";
+              }}
               className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
 
@@ -116,7 +144,7 @@ export default function ProductCard({
               {formattedPrice}
             </p>
           </div>
-        </a>
+        </Link>
 
         {/* Favorito */}
         <button

@@ -1,14 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { useBestSellers } from "@/lib/useProducts";
+import { useFavorites } from "@/components/favorites/FavoritesContext";
 
-function HeartIcon() {
+function optimizeCloudinaryUrl(url?: string | null): string {
+  if (!url || typeof url !== "string") {
+    return "/placeholder.png";
+  }
+
+  const cleanUrl = url.trim();
+  if (!cleanUrl) return "/placeholder.png";
+
+  if (
+    cleanUrl.includes("res.cloudinary.com") &&
+    cleanUrl.includes("/image/upload/") &&
+    !cleanUrl.includes("f_auto,q_auto:best")
+  ) {
+    return cleanUrl.replace(
+      "/image/upload/",
+      "/image/upload/f_auto,q_auto:best/"
+    );
+  }
+
+  return cleanUrl;
+}
+
+function HeartIcon({ filled = false }: { filled?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? "currentColor" : "none"}
       xmlns="http://www.w3.org/2000/svg"
       className="h-5 w-5"
       aria-hidden="true"
@@ -88,6 +110,7 @@ const accents = [
 
 export default function FeaturedProducts() {
   const { products, loading } = useBestSellers();
+  const { isFavorite, toggleFavorite } = useFavorites();
 
   return (
     <section className="relative px-4 pb-16 pt-8 sm:px-6 lg:px-8 lg:pb-20">
@@ -197,6 +220,10 @@ export default function FeaturedProducts() {
             <div className="relative grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               {products.map((product, index) => {
                 const accentColor = accents[index % accents.length];
+                const imageUrl = optimizeCloudinaryUrl(
+                  product.image || (product as { image_url?: string }).image_url
+                );
+                const favorite = isFavorite(Number(product.id));
 
                 return (
                   <article
@@ -212,12 +239,13 @@ export default function FeaturedProducts() {
                     />
 
                     <div className="relative aspect-[4/4.6] overflow-hidden bg-[#eee4dc]">
-                      <Image
-                        src={product.image}
+                      <img
+                        src={imageUrl}
                         alt={product.name}
-                        fill
-                        sizes="(max-width: 768px) 50vw, 25vw"
-                        className="object-cover transition-transform duration-700 group-hover:scale-110"
+                        onError={(e) => {
+                          e.currentTarget.src = "/placeholder.png";
+                        }}
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                       />
 
                       <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-70" />
@@ -236,11 +264,16 @@ export default function FeaturedProducts() {
 
                       <button
                         type="button"
+                        onClick={() => toggleFavorite(product)}
                         aria-label={`Agregar ${product.name} a favoritos`}
-                        className="absolute right-2.5 top-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/70 bg-white/85 text-[var(--natt-black)] shadow-md backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-[var(--natt-pink)] hover:text-white sm:h-9 sm:w-9"
+                        className={`absolute right-2.5 top-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/70 shadow-md backdrop-blur-md transition-all duration-300 hover:scale-110 sm:h-9 sm:w-9 ${
+                          favorite
+                            ? "bg-[var(--natt-pink)] text-white"
+                            : "bg-white/85 text-[var(--natt-black)] hover:bg-[var(--natt-pink)] hover:text-white"
+                        }`}
                       >
                         <span className="scale-90">
-                          <HeartIcon />
+                          <HeartIcon filled={favorite} />
                         </span>
                       </button>
 
@@ -267,7 +300,7 @@ export default function FeaturedProducts() {
                         </span>
 
                         <Link
-                          href={product.href}
+                          href={product.href || `/tienda/producto/${product.id}`}
                           className="group/button flex h-8 items-center gap-1.5 rounded-full px-3 text-[7px] font-bold uppercase tracking-wide text-white transition-all duration-300 hover:gap-2.5 sm:h-9 sm:text-[9px]"
                           style={{
                             background: accentColor,

@@ -21,61 +21,80 @@ type FavoritesContextType = {
   clearFavorites: () => void;
 };
 
-const FavoritesContext = createContext<
-  FavoritesContextType | undefined
->(undefined);
+const FavoritesContext = createContext<FavoritesContextType | undefined>(
+  undefined
+);
 
 const FAVORITES_STORAGE_KEY = "natt-store-favoritos";
 
-export function FavoritesProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [favorites, setFavorites] = useState<Product[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
   // Cargar favoritos del localStorage y validarlos contra Supabase
   useEffect(() => {
+    let isMounted = true;
+
     async function loadAndValidateFavorites() {
       try {
         const savedFavorites = window.localStorage.getItem(
           FAVORITES_STORAGE_KEY
         );
 
-        if (savedFavorites) {
-          const parsedFavorites = JSON.parse(savedFavorites);
+        if (!savedFavorites) {
+          if (isMounted) setFavorites([]);
+          return;
+        }
 
-          if (Array.isArray(parsedFavorites) && parsedFavorites.length > 0) {
-            const ids = parsedFavorites.map((p: Product) => p.id);
+        const parsedFavorites = JSON.parse(savedFavorites);
 
-            // Consultar a Supabase cuáles de estos IDs siguen activos y existen
-            const { data, error } = await supabase
-              .from("productos")
-              .select("*")
-              .in("id", ids)
-              .eq("active", true);
+        if (!Array.isArray(parsedFavorites) || parsedFavorites.length === 0) {
+          if (isMounted) setFavorites([]);
+          return;
+        }
 
-            if (!error && data) {
-              // Mapear solo los que realmente siguen existiendo en la base de datos
-              const validProducts: Product[] = data.map((p: any) => ({
-                ...p,
-                href: `/tienda/producto/${p.id}`,
-              }));
-              setFavorites(validProducts);
-            } else {
-              setFavorites([]);
-            }
+        const ids = parsedFavorites
+          .map((p: Partial<Product>) => Number(p.id))
+          .filter((id) => !Number.isNaN(id));
+
+        if (ids.length === 0) {
+          if (isMounted) setFavorites([]);
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from("productos")
+          .select("*")
+          .in("id", ids)
+          .eq("active", true);
+
+        if (error || !data) {
+          if (isMounted) {
+            setFavorites(parsedFavorites as Product[]);
           }
+          return;
+        }
+
+        const validProducts: Product[] = data.map((p: Product) => ({
+          ...p,
+          href: `/tienda/producto/${p.id}`,
+        }));
+
+        if (isMounted) {
+          setFavorites(validProducts);
         }
       } catch {
-        setFavorites([]);
+        if (isMounted) setFavorites([]);
       } finally {
-        setIsLoaded(true);
+        if (isMounted) setIsLoaded(true);
       }
     }
 
     loadAndValidateFavorites();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Guardar en localStorage cada vez que cambien los favoritos
@@ -103,12 +122,16 @@ export function FavoritesProvider({
       );
 
       if (alreadyFavorite) {
-        return currentFavorites.filter(
-          (item) => item.id !== product.id
-        );
+        return currentFavorites.filter((item) => item.id !== product.id);
       }
 
-      return [...currentFavorites, product];
+      return [
+        ...currentFavorites,
+        {
+          ...product,
+          href: product.href || `/tienda/producto/${product.id}`,
+        },
+      ];
     });
   };
 

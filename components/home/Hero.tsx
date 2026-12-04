@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useBanners } from "@/lib/useBanners";
@@ -195,7 +194,7 @@ export default function Hero() {
   const [currentSlide, setCurrentSlide] = useState(0);
 
   const slides = banners.length > 0 ? banners : [fallbackSlide];
-  
+
   const rawCategories = tarjetas.length > 0 ? tarjetas : fallbackCategories;
   const categories = rawCategories.filter(
     (cat) =>
@@ -268,8 +267,11 @@ export default function Hero() {
           <div className="relative z-20 min-h-[440px] sm:min-h-[490px] lg:min-h-[525px]">
             <div className="absolute inset-0">
               <img
-                src={slide.imagen || ""}
+                src={slide.imagen || fallbackSlide.imagen}
                 alt={slide.subtitulo || "Natt Store"}
+                onError={(e) => {
+                  e.currentTarget.src = fallbackSlide.imagen;
+                }}
                 className="h-full w-full object-cover object-center"
               />
 
@@ -328,12 +330,9 @@ export default function Hero() {
             <div className="relative z-40 flex min-h-[440px] items-center px-7 py-10 sm:min-h-[490px] sm:px-12 lg:min-h-[525px] lg:px-16">
               <div className="max-w-[460px]">
                 <div className="mb-5 w-[145px] sm:w-[165px] lg:w-[180px]">
-                  <Image
+                  <img
                     src="/brand/logo.png"
                     alt="Natt Store"
-                    width={360}
-                    height={210}
-                    priority
                     className="h-auto w-full object-contain drop-shadow-[0_5px_14px_rgba(255,20,147,0.12)]"
                   />
                 </div>
@@ -443,8 +442,11 @@ export default function Hero() {
                 className="group relative block h-[135px] overflow-hidden rounded-[20px] border border-white/80 bg-white shadow-[0_8px_25px_rgba(50,30,40,0.10)]"
               >
                 <img
-                  src={category.imagen || ""}
+                  src={category.imagen || fallbackCategories[0].imagen}
                   alt={category.nombre}
+                  onError={(e) => {
+                    e.currentTarget.src = fallbackCategories[0].imagen;
+                  }}
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
 

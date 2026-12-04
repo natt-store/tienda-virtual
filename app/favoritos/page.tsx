@@ -5,7 +5,18 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { useFavorites } from "@/components/favorites/FavoritesContext";
 import { useCart } from "@/components/cart/CartContext";
-import type { Product } from "@/components/products/products";
+
+type FavoriteProduct = {
+  id: string | number;
+  name: string;
+  category: string;
+  section?: string | null;
+  price: number;
+  image: string;
+  href: string;
+  badge?: string | null;
+  description?: string | null;
+};
 
 function formatPrice(price: number) {
   return new Intl.NumberFormat("es-CO", {
@@ -18,11 +29,11 @@ function formatPrice(price: number) {
 /* =========================================================
    AGRUPAR POR SECCIÓN
 ========================================================= */
-function groupBySection(favorites: Product[]) {
-  const groups: Record<string, Product[]> = {};
+function groupBySection(favorites: FavoriteProduct[]) {
+  const groups: Record<string, FavoriteProduct[]> = {};
 
   favorites.forEach((product) => {
-    const section = product.section || "Otros";
+    const section = product.section?.trim() || "Otros";
     if (!groups[section]) groups[section] = [];
     groups[section].push(product);
   });
@@ -50,7 +61,8 @@ export default function FavoritosPage() {
     useFavorites();
   const { addToCart } = useCart();
 
-  const grouped = groupBySection(favorites);
+  const safeFavorites = favorites as unknown as FavoriteProduct[];
+  const grouped = groupBySection(safeFavorites);
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#eadfd5] text-[#24191f]">
@@ -112,7 +124,7 @@ export default function FavoritosPage() {
                 Descubrir más
               </Link>
 
-              {favorites.length > 0 && (
+              {safeFavorites.length > 0 && (
                 <div className="rounded-full border border-white/10 bg-white/[0.08] px-5 py-3 text-xs font-bold text-white/75 backdrop-blur">
                   {totalFavorites}{" "}
                   {totalFavorites === 1
@@ -130,7 +142,7 @@ export default function FavoritosPage() {
       {/* CONTENIDO */}
       <section className="relative px-4 pb-16 sm:px-6 lg:px-10 lg:pb-20">
         <div className="relative mx-auto max-w-7xl">
-          {favorites.length === 0 ? (
+          {safeFavorites.length === 0 ? (
             <div className="relative overflow-hidden rounded-[34px] border border-white/70 bg-[#f7eee7] px-6 py-16 shadow-[0_20px_55px_rgba(70,40,50,0.09)] sm:py-20">
               <div className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-[#ff1493]/10 blur-3xl" />
               <div className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-[#00d9d9]/10 blur-3xl" />
@@ -237,7 +249,7 @@ export default function FavoritosPage() {
                             className="group flex flex-col overflow-hidden rounded-[26px] border border-white/70 bg-white shadow-[0_15px_40px_rgba(70,40,50,0.08)] transition duration-500 hover:-translate-y-1"
                           >
                             <div className="relative aspect-[0.9] overflow-hidden bg-[#f4e9e2]">
-                              <Link href={product.href}>
+                              <Link href={product.href || "/tienda"}>
                                 <img
                                   src={product.image}
                                   alt={product.name}
@@ -254,7 +266,7 @@ export default function FavoritosPage() {
                               {/* BOTÓN ELIMINAR */}
                               <button
                                 type="button"
-                                onClick={() => removeFavorite(product.id)}
+                                onClick={() => removeFavorite(product.id as never)}
                                 aria-label={`Quitar ${product.name} de favoritos`}
                                 className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#ff1493] text-white shadow-[0_8px_20px_rgba(255,20,147,0.35)] transition hover:scale-110"
                               >
@@ -276,7 +288,7 @@ export default function FavoritosPage() {
                                 {product.category}
                               </p>
 
-                              <Link href={product.href}>
+                              <Link href={product.href || "/tienda"}>
                                 <h4 className="mt-1 line-clamp-2 min-h-[38px] text-sm font-extrabold leading-5 transition hover:text-[#008f91] sm:text-[15px]">
                                   {product.name}
                                 </h4>
@@ -296,7 +308,7 @@ export default function FavoritosPage() {
                                       category: product.category,
                                       price: product.price,
                                       image: product.image,
-                                    })
+                                    } as never)
                                   }
                                   aria-label={`Agregar ${product.name} al carrito`}
                                   className="flex h-9 w-9 items-center justify-center rounded-full bg-[#00bfc0] text-white shadow-[0_7px_18px_rgba(0,191,192,0.25)] transition hover:scale-110"
