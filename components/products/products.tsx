@@ -1,12 +1,12 @@
 export type Product = {
   id: number;
   name: string;
-  section: string;
+  section?: string | null;
   category: string;
   price: number;
   image: string;
-  description: string;
-  badge?: string;
+  description?: string | null;
+  badge?: string | null;
   href: string;
 };
 
@@ -309,7 +309,7 @@ export function getProductById(id: number) {
 
 export function getProductsBySection(section: string) {
   return products.filter(
-    (product) => product.section.toLowerCase() === section.toLowerCase()
+    (product) => (product.section || "").toLowerCase() === section.toLowerCase()
   );
 }
 

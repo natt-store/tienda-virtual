@@ -1,10 +1,31 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { useTarjetasCategorias } from "@/lib/useCategorias";
+
+function optimizeCloudinaryUrl(url?: string | null): string {
+  if (!url || typeof url !== "string") {
+    return "/placeholder.png";
+  }
+
+  const cleanUrl = url.trim();
+  if (!cleanUrl) return "/placeholder.png";
+
+  if (
+    cleanUrl.includes("res.cloudinary.com") &&
+    cleanUrl.includes("/image/upload/") &&
+    !cleanUrl.includes("f_auto,q_auto:best")
+  ) {
+    return cleanUrl.replace(
+      "/image/upload/",
+      "/image/upload/f_auto,q_auto:best/"
+    );
+  }
+
+  return cleanUrl;
+}
 
 function SparkleIcon() {
   return (
@@ -47,7 +68,7 @@ export default function StorePage() {
         <div className="relative overflow-hidden rounded-[38px] bg-[#25162a]">
           <div className="absolute -right-24 -top-32 h-96 w-96 rounded-full bg-[var(--natt-pink)]/20 blur-[2px]" />
           <div className="absolute -bottom-44 left-1/3 h-96 w-96 rounded-full bg-[var(--natt-aqua)]/10" />
-          
+
           <div className="relative z-10 grid min-h-[430px] items-center lg:grid-cols-[1fr_0.65fr]">
             <div className="px-7 py-12 sm:px-12 lg:px-16">
               <div className="flex items-center gap-3">
@@ -80,12 +101,10 @@ export default function StorePage() {
             <div className="relative hidden h-full min-h-[430px] lg:block">
               <div className="absolute right-12 top-1/2 h-72 w-72 -translate-y-1/2 rotate-3 rounded-[42px] bg-white/95 p-8 shadow-2xl shadow-black/30">
                 <div className="flex h-full items-center justify-center rounded-[30px] bg-[var(--natt-bg)]">
-                  <Image
+                  <img
                     src="/brand/logo.png"
                     alt="Natt Store"
-                    width={360}
-                    height={360}
-                    className="w-[78%] object-contain"
+                    className="h-auto w-[78%] object-contain"
                   />
                 </div>
               </div>
@@ -124,12 +143,13 @@ export default function StorePage() {
 
         {loading ? (
           <div className="py-20 text-center text-sm font-bold text-[#67545d]">
-            Cargando colecciones... ✨
+            Cargando colecciones...
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredTarjetas.map((col, index) => {
               const cardColor = col.color || "#ff1493";
+              const imageUrl = optimizeCloudinaryUrl(col.imagen);
 
               return (
                 <Link
@@ -137,11 +157,12 @@ export default function StorePage() {
                   href={col.enlace}
                   className="group relative min-h-[470px] overflow-hidden rounded-[30px] bg-white shadow-[0_18px_50px_rgba(40,20,35,0.10)] ring-1 ring-black/[0.04] transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_25px_65px_rgba(40,20,35,0.16)]"
                 >
-                  <Image
-                    src={col.imagen || ""}
+                  <img
+                    src={imageUrl}
                     alt={col.nombre}
-                    fill
-                    sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                    onError={(e) => {
+                      e.currentTarget.src = "/placeholder.png";
+                    }}
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
 
